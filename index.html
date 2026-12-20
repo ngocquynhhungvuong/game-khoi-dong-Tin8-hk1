@@ -1,0 +1,203 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game khởi động Tin học 8</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14262b;--paper:#faf8f3;--teal:#0f4c5c;--amber:#f2a33a;--ok:#2e8b57;--bad:#c8442f;--line:#d9d4c7}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Be Vietnam Pro",system-ui,sans-serif;background:var(--paper);color:var(--ink);line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:clamp(1.6rem,5vw,2.4rem);margin:8px 0 4px;color:var(--teal);font-weight:800}
+.sub{margin:0 0 20px;color:#4a5b5f}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input,select{width:100%;font:inherit;padding:12px;border:2px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--amber);outline-offset:1px}
+button{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:8px;padding:12px 20px;background:var(--teal);color:#fff}
+button.alt{background:#fff;color:var(--teal);border:2px solid var(--teal)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.bar{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:8px}
+.track{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-bottom:18px}
+#fill{height:100%;width:100%;background:var(--amber);transition:width .25s linear}
+.q{font-size:clamp(1.2rem,3.6vw,1.6rem);font-weight:600;margin:0 0 16px}
+.opt{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border:2px solid var(--line);margin-bottom:10px;padding:14px 16px;font-size:1.05rem}
+.opt:hover:not(:disabled){border-color:var(--teal)}
+.opt.ok{background:#e3f3ea;border-color:var(--ok)}
+.opt.bad{background:#f9e4e0;border-color:var(--bad)}
+#fb{min-height:1.6em;font-weight:600;margin:10px 0}
+.score{font-size:3rem;font-weight:800;color:var(--teal);margin:6px 0}
+#st{font-weight:600;margin-top:14px}
+dialog{border:0;border-radius:10px;padding:12px;width:min(92vw,720px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+iframe{width:100%;aspect-ratio:16/9;border:0}
+.hide{display:none}
+@media (prefers-reduced-motion:reduce){#fill{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Game khởi động Tin học 8</h1>
+<p class="sub">Trả lời nhanh 5 câu hỏi. Mỗi câu có 15 giây.</p>
+
+<section id="s1">
+  <label for="bai">Chọn bài học</label>
+  <select id="bai"></select>
+  <label for="ten">Họ và tên</label>
+  <input id="ten" autocomplete="off" placeholder="Ví dụ: Nguyễn Văn An">
+  <label for="lop">Lớp</label>
+  <input id="lop" autocomplete="off" placeholder="Ví dụ: 8/9">
+  <div class="row">
+    <button id="go">Bắt đầu chơi</button>
+    <button class="alt" id="vid">Xem video gợi ý</button>
+  </div>
+  <p id="err" style="color:var(--bad);font-weight:600"></p>
+</section>
+
+<section id="s2" class="hide">
+  <div class="bar"><span id="no"></span><span id="pt"></span><span id="tm"></span></div>
+  <div class="track"><div id="fill"></div></div>
+  <p class="q" id="q"></p>
+  <div id="opts"></div>
+  <div id="fb" aria-live="polite"></div>
+  <button id="next" class="hide">Câu tiếp theo</button>
+</section>
+
+<section id="s3" class="hide">
+  <h2 id="who" style="margin-bottom:0"></h2>
+  <div class="score" id="sc"></div>
+  <p id="detail"></p>
+  <div class="row">
+    <button id="again">Chơi lại</button>
+    <button class="alt" id="resend">Gửi lại kết quả</button>
+  </div>
+  <p id="st" aria-live="polite"></p>
+</section>
+
+<dialog id="dlg"><div id="vbox"></div><div class="row"><button id="close">Đóng</button></div></dialog>
+</main>
+
+<script>
+/* ===== CẤU HÌNH GIÁO VIÊN ===== */
+// Dán địa chỉ Web app của Google Apps Script (xem file apps-script-nhan-diem.gs). Để trống thì chỉ hiện điểm trên màn hình.
+const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxzyCiAJnna6eO6Oh2vDgLUPjs851LjPgf_L5QmYNsY-tgfgWMWq2aFYSzRowCu-I104g/exec";
+const SECONDS = 15;          // thời gian mỗi câu
+const LOAI = "Khởi động";    // nhãn ghi vào cột "Loại" của Google Trang tính
+const VIDEO = {1: "jjL0RwIO8u8"}; // mã video YouTube gợi ý theo bài (không bắt buộc)
+
+/* ===== NGÂN HÀNG CÂU HỎI: [câu hỏi, đáp án đúng, các đáp án sai...] ===== */
+const BANK = {
+1:{name:"Bài 1. Lược sử công cụ tính toán",game:"Cỗ máy thời gian",qs:[
+ ["Máy tính thế hệ thứ nhất sử dụng linh kiện chính nào?","Đèn điện tử chân không","Bóng bán dẫn (transistor)","Mạch tích hợp","Bộ vi xử lí"],
+ ["Máy tính thế hệ thứ hai sử dụng linh kiện chính nào?","Bóng bán dẫn (transistor)","Đèn điện tử chân không","Bàn tính","Thẻ đục lỗ"],
+ ["Máy tính ENIAC ra đời vào năm nào?","1946","1936","1956","1976"],
+ ["Máy tính thế hệ thứ ba bắt đầu sử dụng linh kiện nào?","Mạch tích hợp (IC)","Đèn điện tử chân không","Rơ-le cơ khí","Ống tia âm cực"],
+ ["Hướng phát triển nổi bật của máy tính thế hệ mới là gì?","Tích hợp trí tuệ nhân tạo","Quay lại dùng đèn điện tử","Tăng kích thước máy","Bỏ màn hình"]]},
+2:{name:"Bài 2. Thông tin trong môi trường số",game:"Thật hay Giả",qs:[
+ ["Mọi thông tin đăng trên Internet đều đáng tin cậy.","Sai","Đúng"],
+ ["Ảnh số có thể bị chỉnh sửa bằng phần mềm.","Đúng","Sai"],
+ ["Tiêu đề giật gân (clickbait) giúp ta biết thông tin chính xác.","Sai","Đúng"],
+ ["Nên đối chiếu nhiều nguồn trước khi tin một thông tin.","Đúng","Sai"],
+ ["Tin nhắn báo trúng thưởng và yêu cầu gửi mã OTP là đáng tin.","Sai","Đúng"]]},
+3:{name:"Bài 3. Thực hành khai thác thông tin số",game:"Chuyên gia tìm kiếm",qs:[
+ ["Muốn tìm đúng một cụm từ, ta đặt cụm từ trong:","Dấu ngoặc kép","Dấu ngoặc đơn","Dấu gạch chéo","Dấu hai chấm"],
+ ["Nguồn thông tin nào thường đáng tin cậy hơn?","Trang web của cơ quan nhà nước, tổ chức giáo dục","Bài đăng ẩn danh trên mạng xã hội","Tin nhắn chuyển tiếp không rõ nguồn","Quảng cáo bật lên"],
+ ["Từ khoá tìm kiếm tốt cần:","Ngắn gọn, đúng trọng tâm","Rất dài, lặp lại nhiều lần","Viết toàn chữ hoa","Chỉ gồm kí tự đặc biệt"],
+ ["Tiêu chí nào giúp đánh giá độ tin cậy của một trang web?","Tác giả, ngày đăng, nguồn dẫn","Màu nền của trang","Số lượng quảng cáo","Độ dài tên miền"],
+ ["Nguồn nào sau đây là năng lượng tái tạo?","Điện gió","Than đá","Dầu mỏ","Khí đốt"]]},
+4:{name:"Bài 4. Đạo đức và văn hoá trong sử dụng công nghệ kĩ thuật số",game:"Thẻ cảnh báo rủi ro",qs:[
+ ["Tải phim có bản quyền từ trang không được phép là hành vi:","Vi phạm bản quyền","Hợp lệ","Được khuyến khích","Không ảnh hưởng ai"],
+ ["Đăng ảnh của bạn lên mạng khi chưa được đồng ý là:","Xâm phạm quyền riêng tư","Việc làm bình thường","Giúp bạn nổi tiếng","Không cần quan tâm"],
+ ["Gặp bình luận xúc phạm trên mạng, em nên:","Không đáp trả bằng lời lẽ xúc phạm, báo người lớn hoặc quản trị viên","Đáp trả thật gay gắt","Chia sẻ để nhiều người cùng xem","Tạo tài khoản giả để trả đũa"],
+ ["Mật khẩu an toàn nên:","Dài, kết hợp chữ hoa, chữ thường, số và kí tự đặc biệt","Là ngày sinh của em","Là 123456","Giống nhau ở mọi tài khoản"],
+ ["Khi dùng hình ảnh, bài viết của người khác trong bài làm, em cần:","Ghi nguồn hoặc xin phép","Xoá tên tác giả","Nói là của mình","Không cần làm gì"]]},
+5:{name:"Bài 5. Sử dụng bảng tính giải quyết bài toán thực tế",game:"Đấu sĩ địa chỉ ô",qs:[
+ ["Công thức trong Excel bắt đầu bằng kí tự nào?","Dấu =","Dấu #","Dấu @","Dấu ?"],
+ ["Khi sao chép công thức, địa chỉ tương đối sẽ:","Thay đổi theo vị trí ô mới","Luôn giữ nguyên","Báo lỗi","Bị xoá"],
+ ["Cách viết nào là địa chỉ tuyệt đối?","$F$2","F2","$F2","F$"],
+ ["Phím nào chuyển đổi giữa địa chỉ tương đối và tuyệt đối?","F4","F2","F5","F12"],
+ ["Ô E4 chứa =C4*D4. Sao chép xuống ô E5 sẽ được:","=C5*D5","=C4*D4","=C6*D6","=D5*E5"]]},
+6:{name:"Bài 6. Sắp xếp và lọc dữ liệu",game:"Bác sĩ trang tính",qs:[
+ ["Sắp xếp danh sách tên theo thứ tự A–Z là sắp xếp:","Tăng dần","Giảm dần","Ngẫu nhiên","Theo màu"],
+ ["Chức năng lọc dữ liệu (Filter) dùng để:","Chỉ hiển thị các dòng thoả điều kiện","Xoá các dòng không cần","Tính tổng cột","Vẽ biểu đồ"],
+ ["Trước khi sắp xếp, em cần:","Chọn một ô trong vùng dữ liệu cần sắp xếp","Xoá hàng tiêu đề","Tắt máy","Đổi tên trang tính"],
+ ["Sau khi lọc, các dòng không thoả điều kiện:","Bị ẩn đi, không bị xoá","Bị xoá vĩnh viễn","Chuyển sang trang khác","Đổi thành số 0"],
+ ["Sắp xếp điểm số giảm dần thì điểm đứng đầu là:","Điểm lớn nhất","Điểm nhỏ nhất","Điểm ở giữa","Điểm trung bình"]]},
+7:{name:"Bài 7. Trình bày dữ liệu bằng biểu đồ",game:"Chinh phục biểu đồ",qs:[
+ ["Muốn so sánh số liệu giữa các nhóm, nên dùng biểu đồ:","Cột","Quạt tròn","Đoạn thẳng","Phân tán"],
+ ["Muốn thể hiện xu hướng thay đổi theo thời gian, nên dùng biểu đồ:","Đoạn thẳng","Quạt tròn","Cột đứng","Bản đồ"],
+ ["Muốn thể hiện tỉ lệ phần trăm của các thành phần, nên dùng biểu đồ:","Quạt tròn","Đoạn thẳng","Cột","Phân tán"],
+ ["Bước đầu tiên khi vẽ biểu đồ trong Excel là:","Chọn vùng dữ liệu cần vẽ","Lưu tệp","In bảng tính","Đổi phông chữ"],
+ ["Thẻ lệnh nào chứa các lệnh vẽ biểu đồ?","Insert (Chèn)","Home (Trang chủ)","View (Xem)","Review (Xét duyệt)"]]}
+};
+
+/* ===== MÃ TRÒ CHƠI ===== */
+const $=id=>document.getElementById(id);
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let cur=null,qi=0,correct=0,timer=null,left=SECONDS,t0=0,payload=null,locked=false;
+
+Object.keys(BANK).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=BANK[k].name;$("bai").appendChild(o)});
+const pb=new URLSearchParams(location.search).get("bai");
+if(BANK[pb])$("bai").value=pb;
+function refreshTitle(){const b=BANK[$("bai").value];$("title").textContent="Game “"+b.game+"”";$("vid").classList.toggle("hide",!VIDEO[$("bai").value])}
+$("bai").onchange=refreshTitle;refreshTitle();
+
+function show(id){["s1","s2","s3"].forEach(s=>$(s).classList.toggle("hide",s!==id))}
+
+$("vid").onclick=()=>{$("vbox").innerHTML='<iframe src="https://www.youtube.com/embed/'+VIDEO[$("bai").value]+'" allowfullscreen title="Video gợi ý"></iframe>';$("dlg").showModal()};
+$("close").onclick=()=>{$("vbox").innerHTML="";$("dlg").close()};
+
+$("go").onclick=()=>{
+  const ten=$("ten").value.trim(),lop=$("lop").value.trim();
+  if(!ten||!lop){$("err").textContent="Hãy nhập họ tên và lớp trước khi chơi.";return}
+  $("err").textContent="";
+  const b=BANK[$("bai").value];
+  cur={bai:$("bai").value,ten,lop,items:shuffle(b.qs).map(q=>({q:q[0],ans:q[1],opts:shuffle(q.slice(1))}))};
+  qi=0;correct=0;t0=Date.now();show("s2");ask();
+};
+
+function ask(){
+  const it=cur.items[qi];locked=false;left=SECONDS;
+  $("no").textContent="Câu "+(qi+1)+"/"+cur.items.length;
+  $("pt").textContent="Đúng: "+correct;
+  $("q").textContent=it.q;$("fb").textContent="";$("next").classList.add("hide");
+  const box=$("opts");box.innerHTML="";
+  it.opts.forEach(o=>{const b=document.createElement("button");b.className="opt";b.textContent=o;b.onclick=()=>pick(b,o);box.appendChild(b)});
+  tick();clearInterval(timer);timer=setInterval(()=>{left--;tick();if(left<=0)pick(null,null)},1000);
+}
+function tick(){$("tm").textContent=left+" giây";$("fill").style.width=(left/SECONDS*100)+"%"}
+
+function pick(btn,o){
+  if(locked)return;locked=true;clearInterval(timer);
+  const it=cur.items[qi];
+  [...$("opts").children].forEach(b=>{b.disabled=true;if(b.textContent===it.ans)b.classList.add("ok")});
+  if(o===it.ans){correct++;$("fb").style.color="var(--ok)";$("fb").textContent="Chính xác!"}
+  else{if(btn)btn.classList.add("bad");$("fb").style.color="var(--bad)";$("fb").textContent=(o===null?"Hết giờ. ":"Chưa đúng. ")+"Đáp án: "+it.ans}
+  $("pt").textContent="Đúng: "+correct;
+  $("next").textContent=qi===cur.items.length-1?"Xem kết quả":"Câu tiếp theo";
+  $("next").classList.remove("hide");$("next").focus();
+}
+$("next").onclick=()=>{qi++;qi<cur.items.length?ask():finish()};
+
+function finish(){
+  const n=cur.items.length,diem=Math.round(correct/n*100)/10,sec=Math.round((Date.now()-t0)/1000);
+  $("who").textContent=cur.ten+" – lớp "+cur.lop;
+  $("sc").textContent=diem.toString().replace(".",",")+" điểm";
+  $("detail").textContent="Đúng "+correct+"/"+n+" câu, hoàn thành trong "+sec+" giây.";
+  payload={hoTen:cur.ten,lop:cur.lop,bai:"Bài "+cur.bai,diem:diem,soCauDung:correct,tongCau:n,thoiGian:sec,loai:LOAI};
+  show("s3");send();
+}
+async function send(){
+  if(!WEBHOOK_URL){$("st").textContent="Chưa cài địa chỉ nộp bài. Kết quả chỉ hiển thị trên màn hình này.";return}
+  $("st").textContent="Đang gửi kết quả cho giáo viên...";
+  try{
+    await fetch(WEBHOOK_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});
+    $("st").textContent="Đã gửi kết quả cho giáo viên.";
+  }catch(e){$("st").textContent="Chưa gửi được. Kiểm tra mạng rồi bấm “Gửi lại kết quả”."}
+}
+$("resend").onclick=send;
+$("again").onclick=()=>{show("s1")};
+</script>
+</body>
+</html>
